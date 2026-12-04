@@ -3,13 +3,23 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout
 
 
+SESSIONS_BEFORE_LONG_BREAK = 4
+
+MODES = {
+    "work": {"name": "Focus", "seconds": 25 * 60},
+    "short_break": {"name": "Short Break", "seconds": 5 * 60},
+    "long_break": {"name": "Long Break", "seconds": 15 * 60},
+}
+
 class PomodoroWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Pomodoro Timer")
         self.setFixedSize(460, 600)
 
-        self.remaining = 25 * 60
+        self.mode = "work"
+        self.completed_sessions = 0
+        self.remaining = MODES["work"]["seconds"]
 
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
@@ -47,7 +57,12 @@ class PomodoroWindow(QWidget):
 
     def reset(self):
         self.timer.stop()
-        self.remaining = 25 * 60
+        self.remaining = MODES[self.mode]["seconds"]
+        self.update_display()
+
+    def set_mode(self, mode):
+        self.mode = mode
+        self.remaining = MODES[mode]["seconds"]
         self.update_display()
 
 
