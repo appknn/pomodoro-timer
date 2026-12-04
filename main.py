@@ -38,6 +38,18 @@ class PomodoroWindow(QWidget):
             self.timer.stop()
             QApplication.beep()
 
+    def start(self):
+        if not self.timer.isActive():
+            self.timer.start()
+
+    def pause(self):
+        self.timer.stop()
+
+    def reset(self):
+        self.timer.stop()
+        self.remaining = 25 * 60
+        self.update_display()
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
