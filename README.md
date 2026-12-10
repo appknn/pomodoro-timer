@@ -2,7 +2,7 @@
 
 A desktop Pomodoro timer built with Python and PyQt6.
 
-![Pomodoro Timer in Focus mode](docs/pomodoro-timer.png)
+![Pomodoro Timer in Focus mode](docs/pomodoro-timer.png.png)
 
 ## Features
 
