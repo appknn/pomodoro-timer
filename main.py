@@ -45,6 +45,9 @@ class PomodoroWindow(QWidget):
         self.label = QLabel()
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
+        self.session_label = QLabel()
+        self.session_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
         self.start_button = QPushButton("Start")
         self.pause_button = QPushButton("Pause")
         self.reset_button = QPushButton("Reset")
@@ -61,6 +64,7 @@ class PomodoroWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.addLayout(tab_row)
         layout.addWidget(self.label, 1)
+        layout.addWidget(self.session_label)
         layout.addLayout(button_row)
 
         self.set_mode("work")
@@ -71,14 +75,20 @@ class PomodoroWindow(QWidget):
 
     def update_display(self):
         self.label.setText(self.format_time())
+        self.session_label.setText(
+            f"Sessions completed: {self.completed_sessions}"
+        )
 
     def tick(self):
         self.remaining -= 1
-        self.update_display()
 
         if self.remaining <= 0:
             self.timer.stop()
             QApplication.beep()
+            self.next_mode()
+            return
+
+        self.update_display()
 
     def start(self):
         if self.remaining > 0 and not self.timer.isActive():
@@ -104,6 +114,18 @@ class PomodoroWindow(QWidget):
     def switch_mode(self, mode):
         self.timer.stop()
         self.set_mode(mode)
+
+    def next_mode(self):
+        if self.mode != "work":
+            self.set_mode("work")
+            return
+
+        self.completed_sessions += 1
+
+        if self.completed_sessions % SESSIONS_BEFORE_LONG_BREAK == 0:
+            self.set_mode("long_break")
+        else:
+            self.set_mode("short_break")
 
 
 if __name__ == "__main__":
