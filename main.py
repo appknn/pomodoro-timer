@@ -1,6 +1,23 @@
 import sys
+
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout
+from PyQt6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+SESSIONS_BEFORE_LONG_BREAK = 4
+
+MODES = {
+    "work": {"name": "Focus", "seconds": 25 * 60},
+    "short_break": {"name": "Short Break", "seconds": 5 * 60},
+    "long_break": {"name": "Long Break", "seconds": 15 * 60},
+}
 
 
 class PomodoroWindow(QWidget):
@@ -9,20 +26,44 @@ class PomodoroWindow(QWidget):
         self.setWindowTitle("Pomodoro Timer")
         self.setFixedSize(460, 600)
 
-        self.remaining = 25 * 60
+        self.completed_sessions = 0
 
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self.tick)
 
+        self.tab_buttons = {}
+        tab_row = QHBoxLayout()
+
+        for key, mode in MODES.items():
+            button = QPushButton(mode["name"])
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked, m=key: self.switch_mode(m))
+            self.tab_buttons[key] = button
+            tab_row.addWidget(button)
+
         self.label = QLabel()
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.label)
+        self.start_button = QPushButton("Start")
+        self.pause_button = QPushButton("Pause")
+        self.reset_button = QPushButton("Reset")
 
-        self.update_display()
-        self.timer.start()  # temporary: auto-start for testing
+        self.start_button.clicked.connect(self.start)
+        self.pause_button.clicked.connect(self.pause)
+        self.reset_button.clicked.connect(self.reset)
+
+        button_row = QHBoxLayout()
+        button_row.addWidget(self.start_button)
+        button_row.addWidget(self.pause_button)
+        button_row.addWidget(self.reset_button)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(tab_row)
+        layout.addWidget(self.label, 1)
+        layout.addLayout(button_row)
+
+        self.set_mode("work")
 
     def format_time(self):
         minutes, seconds = divmod(self.remaining, 60)
@@ -34,12 +75,13 @@ class PomodoroWindow(QWidget):
     def tick(self):
         self.remaining -= 1
         self.update_display()
+
         if self.remaining <= 0:
             self.timer.stop()
             QApplication.beep()
 
     def start(self):
-        if not self.timer.isActive():
+        if self.remaining > 0 and not self.timer.isActive():
             self.timer.start()
 
     def pause(self):
@@ -47,8 +89,21 @@ class PomodoroWindow(QWidget):
 
     def reset(self):
         self.timer.stop()
-        self.remaining = 25 * 60
+        self.remaining = MODES[self.mode]["seconds"]
         self.update_display()
+
+    def set_mode(self, mode):
+        self.mode = mode
+        self.remaining = MODES[mode]["seconds"]
+
+        for key, button in self.tab_buttons.items():
+            button.setChecked(key == self.mode)
+
+        self.update_display()
+
+    def switch_mode(self, mode):
+        self.timer.stop()
+        self.set_mode(mode)
 
 
 if __name__ == "__main__":
