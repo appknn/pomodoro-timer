@@ -1,4 +1,6 @@
 import sys
+from math import ceil
+from time import monotonic
 
 from PyQt6.QtCore import QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen
@@ -13,6 +15,7 @@ from PyQt6.QtWidgets import (
 
 
 SESSIONS_BEFORE_LONG_BREAK = 4
+TIMER_CHECK_INTERVAL_MS = 100
 
 MODES = {
     "work": {
@@ -84,11 +87,14 @@ class RingTimer(QWidget):
         self.ring_color = QColor("#000000")
         self.text_color = QColor("#000000")
 
-    def set_state(self, progress, text, ring_color, text_color):
-        self.progress = progress
-        self.text = text
+    def set_colors(self, ring_color, text_color):
         self.ring_color = QColor(ring_color)
         self.text_color = QColor(text_color)
+        self.update()
+
+    def set_countdown(self, progress, text):
+        self.progress = progress
+        self.text = text
         self.update()
 
     def paintEvent(self, event):
@@ -132,25 +138,29 @@ class PomodoroWindow(QWidget):
         self.setFixedSize(460, 600)
 
         self.completed_sessions = 0
+        self.deadline = None
 
         self.timer = QTimer(self)
-        self.timer.setInterval(1000)
+        self.timer.setInterval(TIMER_CHECK_INTERVAL_MS)
         self.timer.timeout.connect(self.tick)
 
         self.tab_buttons = {}
         tab_row = QHBoxLayout()
 
-        for key, theme in MODES.items():
+        for mode, theme in MODES.items():
             button = QPushButton(theme["name"])
             button.setObjectName("tab")
             button.setCheckable(True)
-            button.clicked.connect(lambda checked, m=key: self.switch_mode(m))
-            self.tab_buttons[key] = button
+            button.clicked.connect(
+                lambda checked, selected_mode=mode: self.switch_mode(selected_mode)
+            )
+            self.tab_buttons[mode] = button
             tab_row.addWidget(button)
 
         self.ring = RingTimer()
         self.session_label = QLabel()
         self.session_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.update_session_label()
 
         self.start_button = QPushButton("Start")
         self.start_button.setObjectName("primary")
@@ -182,69 +192,83 @@ class PomodoroWindow(QWidget):
 
         self.set_mode("work")
 
-    def format_time(self):
-        minutes, seconds = divmod(self.remaining, 60)
-        return f"{minutes:02d}:{seconds:02d}"
-
     def apply_theme(self):
-        self.setStyleSheet(build_style(MODES[self.mode]))
-        for key, button in self.tab_buttons.items():
-            button.setChecked(key == self.mode)
+        theme = MODES[self.mode]
+        self.setStyleSheet(build_style(theme))
+        self.ring.set_colors(theme["accent"], theme["fg"])
+
+        for mode, button in self.tab_buttons.items():
+            button.setChecked(mode == self.mode)
 
     def update_display(self):
-        theme = MODES[self.mode]
-        progress = 1 - self.remaining / theme["seconds"]
-        self.ring.set_state(
-            progress, self.format_time(), theme["accent"], theme["fg"]
-        )
-        self.session_label.setText(
-            f"Sessions completed: {self.completed_sessions}"
-        )
+        displayed_seconds = ceil(self.remaining)
+        minutes, seconds = divmod(displayed_seconds, 60)
+        progress = 1 - displayed_seconds / MODES[self.mode]["seconds"]
+        self.ring.set_countdown(progress, f"{minutes:02d}:{seconds:02d}")
+
+    def update_session_label(self):
+        self.session_label.setText(f"Sessions completed: {self.completed_sessions}")
 
     def tick(self):
-        self.remaining -= 1
-
-        if self.remaining <= 0:
-            self.timer.stop()
-            QApplication.beep()
-            self.next_mode(counted=True)
+        if self.deadline is None:
             return
 
-        self.update_display()
+        previous_displayed_seconds = ceil(self.remaining)
+        self.remaining = max(0.0, self.deadline - monotonic())
+
+        if self.remaining == 0:
+            self.stop_countdown()
+            QApplication.beep()
+            self.next_mode(completed=True)
+            return
+
+        if ceil(self.remaining) != previous_displayed_seconds:
+            self.update_display()
 
     def start(self):
-        if self.remaining > 0 and not self.timer.isActive():
+        if self.deadline is None and self.remaining > 0:
+            self.deadline = monotonic() + self.remaining
             self.timer.start()
 
-    def pause(self):
+    def stop_countdown(self):
         self.timer.stop()
+        self.deadline = None
+
+    def pause(self):
+        # Capture time elapsed since the last timer callback before stopping.
+        self.tick()
+        self.stop_countdown()
 
     def reset(self):
-        self.timer.stop()
+        self.stop_countdown()
         self.remaining = MODES[self.mode]["seconds"]
         self.update_display()
 
     def skip(self):
-        self.timer.stop()
-        self.next_mode(counted=False)
+        self.next_mode(completed=False)
 
     def set_mode(self, mode):
         self.mode = mode
-        self.remaining = MODES[mode]["seconds"]
         self.apply_theme()
-        self.update_display()
+        self.reset()
 
     def switch_mode(self, mode):
-        self.timer.stop()
+        if mode == self.mode:
+            # A checkable button toggles itself off when clicked again.
+            self.tab_buttons[mode].setChecked(True)
+            return
+
         self.set_mode(mode)
 
-    def next_mode(self, counted):
+    def next_mode(self, completed):
         if self.mode != "work":
             self.set_mode("work")
             return
 
-        if counted:
+        if completed:
             self.completed_sessions += 1
+            self.update_session_label()
+
             if self.completed_sessions % SESSIONS_BEFORE_LONG_BREAK == 0:
                 self.set_mode("long_break")
                 return
