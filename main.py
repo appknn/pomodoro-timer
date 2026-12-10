@@ -51,15 +51,18 @@ class PomodoroWindow(QWidget):
         self.start_button = QPushButton("Start")
         self.pause_button = QPushButton("Pause")
         self.reset_button = QPushButton("Reset")
+        self.skip_button = QPushButton("Skip")
 
         self.start_button.clicked.connect(self.start)
         self.pause_button.clicked.connect(self.pause)
         self.reset_button.clicked.connect(self.reset)
+        self.skip_button.clicked.connect(self.skip)
 
         button_row = QHBoxLayout()
         button_row.addWidget(self.start_button)
         button_row.addWidget(self.pause_button)
         button_row.addWidget(self.reset_button)
+        button_row.addWidget(self.skip_button)
 
         layout = QVBoxLayout(self)
         layout.addLayout(tab_row)
@@ -85,7 +88,7 @@ class PomodoroWindow(QWidget):
         if self.remaining <= 0:
             self.timer.stop()
             QApplication.beep()
-            self.next_mode()
+            self.next_mode(counted=True)
             return
 
         self.update_display()
@@ -102,6 +105,10 @@ class PomodoroWindow(QWidget):
         self.remaining = MODES[self.mode]["seconds"]
         self.update_display()
 
+    def skip(self):
+        self.timer.stop()
+        self.next_mode(counted=False)
+
     def set_mode(self, mode):
         self.mode = mode
         self.remaining = MODES[mode]["seconds"]
@@ -115,17 +122,18 @@ class PomodoroWindow(QWidget):
         self.timer.stop()
         self.set_mode(mode)
 
-    def next_mode(self):
+    def next_mode(self, counted):
         if self.mode != "work":
             self.set_mode("work")
             return
 
-        self.completed_sessions += 1
+        if counted:
+            self.completed_sessions += 1
+            if self.completed_sessions % SESSIONS_BEFORE_LONG_BREAK == 0:
+                self.set_mode("long_break")
+                return
 
-        if self.completed_sessions % SESSIONS_BEFORE_LONG_BREAK == 0:
-            self.set_mode("long_break")
-        else:
-            self.set_mode("short_break")
+        self.set_mode("short_break")
 
 
 if __name__ == "__main__":
